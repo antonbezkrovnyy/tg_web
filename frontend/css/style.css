@@ -1,0 +1,114 @@
+/* Custom styles for Telegram Discussions Analyzer */
+
+:root {
+    --priority-high: #dc3545;
+    --priority-medium: #ffc107;
+    --priority-low: #28a745;
+}
+
+body {
+    background-color: #f8f9fa;
+}
+
+.discussion-card {
+    transition: transform 0.2s, box-shadow 0.2s;
+    cursor: pointer;
+    margin-bottom: 1rem;
+}
+
+.discussion-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+}
+
+.priority-badge {
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.complexity-stars {
+    color: #ffc107;
+}
+
+.value-progress {
+    height: 8px;
+}
+
+.keywords-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+}
+
+.keyword-badge {
+    font-size: 0.75rem;
+}
+
+.expert-section {
+    margin-bottom: 1.5rem;
+}
+
+.expert-section h6 {
+    color: #0d6efd;
+    border-bottom: 2px solid #0d6efd;
+    padding-bottom: 0.5rem;
+    margin-bottom: 1rem;
+}
+
+.expert-section ul {
+    padding-left: 1.5rem;
+}
+
+.expert-section li {
+    margin-bottom: 0.5rem;
+}
+
+.message-link {
+    display: inline-block;
+    margin-right: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.stat-card {
+    text-align: center;
+    padding: 1rem;
+}
+
+.stat-card h3 {
+    font-size: 2rem;
+    font-weight: 700;
+    margin: 0;
+}
+
+.stat-card p {
+    margin: 0;
+    color: #6c757d;
+}
+
+.participants-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.participant-badge {
+    background-color: #e9ecef;
+    color: #495057;
+    padding: 0.25rem 0.5rem;
+    border-radius: 0.25rem;
+    font-size: 0.875rem;
+}
+
+.pagination {
+    justify-content: center;
+}
+
+@media (max-width: 768px) {
+    .discussion-card {
+        font-size: 0.9rem;
+    }
+    
+    .modal-dialog {
+        margin: 0.5rem;
+    }
+}

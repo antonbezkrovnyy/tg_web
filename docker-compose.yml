@@ -1,0 +1,14 @@
+version: '3.8'
+
+services:
+  web_dashboard:
+    build: .
+    container_name: tg_web_dashboard
+    ports:
+      - "8080:8080"
+    volumes:
+      # Mount analyzer output as read-only shared volume
+      - ../tg_analyzer/output:/data:ro
+    environment:
+      - DATA_PATH=/data
+    restart: unless-stopped
