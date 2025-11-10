@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Panel - Docker Services Management</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <style>
+        body {
+            background-color: #f5f5f5;
+        }
+        
+        .service-card {
+            transition: transform 0.2s;
+            margin-bottom: 15px;
+        }
+        
+        .service-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        
+        .status-badge {
+            font-size: 0.9rem;
+            padding: 5px 10px;
+        }
+        
+        .status-running {
+            background-color: #28a745;
+        }
+        
+        .status-stopped {
+            background-color: #dc3545;
+        }
+        
+        .status-restarting {
+            background-color: #ffc107;
+            color: #000;
+        }
+        
+        .logs-container {
+            background: #1e1e1e;
+            color: #d4d4d4;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            padding: 15px;
+            border-radius: 5px;
+            max-height: 500px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+        
+        .metric-value {
+            font-size: 1.5rem;
+            font-weight: 600;
+        }
+        
+        .action-btn {
+            margin: 2px;
+        }
+    </style>
+</head>
+<body>
+    <!-- Header -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="/admin.html">
+                <i class="bi bi-gear-fill"></i>
+                Admin Panel
+            </a>
+            <div>
+                <button class="btn btn-outline-light btn-sm me-2" onclick="window.location.href='/'">
+                    <i class="bi bi-house"></i> Dashboard
+                </button>
+                <button class="btn btn-outline-light btn-sm me-2" onclick="loadServices()">
+                    <i class="bi bi-arrow-clockwise"></i> Refresh
+                </button>
+                <button class="btn btn-outline-light btn-sm" onclick="logout()">
+                    <i class="bi bi-box-arrow-right"></i> Logout
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid mt-4">
+        <div class="row">
+            <!-- Services List -->
+            <div class="col-md-8">
+                <div class="card">
+                    <div class="card-header bg-dark text-white">
+                        <h5 class="mb-0">
+                            <i class="bi bi-server"></i> Docker Services
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        <div id="services-container">
+                            <div class="text-center py-5">
+                                <div class="spinner-border text-primary" role="status">
+                                    <span class="visually-hidden">Loading...</span>
+                                </div>
+                                <p class="mt-2">Loading services...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Logs Viewer -->
+            <div class="col-md-4">
+                <div class="card">
+                    <div class="card-header bg-dark text-white">
+                        <h5 class="mb-0">
+                            <i class="bi bi-file-text"></i> Service Logs
+                        </h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-3">
+                            <select class="form-select" id="logs-service-select">
+                                <option value="">Select a service...</option>
+                            </select>
+                        </div>
+                        <div class="mb-2">
+                            <button class="btn btn-sm btn-primary" onclick="loadLogs()">
+                                <i class="bi bi-arrow-down-circle"></i> Load Logs
+                            </button>
+                            <button class="btn btn-sm btn-secondary" onclick="clearLogs()">
+                                <i class="bi bi-x-circle"></i> Clear
+                            </button>
+                        </div>
+                        <div id="logs-container" class="logs-container">
+                            <em>Select a service and click "Load Logs" to view logs...</em>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- Auth JS -->
+    <script src="/js/auth.js"></script>
+    <script>
+        // Require admin access
+        requireAdmin();
+        
+        let services = [];
+        
+        // Load services on page load
+        async function loadServices() {
+            const container = document.getElementById('services-container');
+            const logsSelect = document.getElementById('logs-service-select');
+            
+            try {
+                const response = await authenticatedFetch('/api/admin/services');
+                if (!response.ok) {
+                    throw new Error('Failed to load services');
+                }
+                
+                const data = await response.json();
+                services = data.services;
+                
+                // Render services
+                if (services.length === 0) {
+                    container.innerHTML = '<p class="text-muted text-center py-4">No services found</p>';
+                    return;
+                }
+                
+                container.innerHTML = services.map(service => `
+                    <div class="card service-card">
+                        <div class="card-body">
+                            <div class="row align-items-center">
+                                <div class="col-md-4">
+                                    <h6 class="mb-1">${service.name}</h6>
+                                    <small class="text-muted">${service.image}</small>
+                                </div>
+                                <div class="col-md-2">
+                                    <span class="badge status-badge status-${service.status}">
+                                        ${service.status.toUpperCase()}
+                                    </span>
+                                </div>
+                                <div class="col-md-3">
+                                    <small class="text-muted d-block">Uptime: ${service.uptime}</small>
+                                    <small class="text-muted d-block">CPU: ${service.cpu_percent}%</small>
+                                    <small class="text-muted d-block">Memory: ${service.memory_usage} (${service.memory_percent}%)</small>
+                                </div>
+                                <div class="col-md-3 text-end">
+                                    ${service.status === 'running' ? `
+                                        <button class="btn btn-sm btn-warning action-btn" onclick="stopService('${service.name}')">
+                                            <i class="bi bi-stop-circle"></i> Stop
+                                        </button>
+                                        <button class="btn btn-sm btn-info action-btn" onclick="restartService('${service.name}')">
+                                            <i class="bi bi-arrow-clockwise"></i> Restart
+                                        </button>
+                                    ` : `
+                                        <button class="btn btn-sm btn-success action-btn" onclick="startService('${service.name}')">
+                                            <i class="bi bi-play-circle"></i> Start
+                                        </button>
+                                    `}
+                                    <button class="btn btn-sm btn-secondary action-btn" onclick="viewLogs('${service.name}')">
+                                        <i class="bi bi-file-text"></i> Logs
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+                
+                // Update logs select
+                logsSelect.innerHTML = '<option value="">Select a service...</option>' +
+                    services.map(s => `<option value="${s.name}">${s.name}</option>`).join('');
+                
+            } catch (error) {
+                console.error('Error loading services:', error);
+                container.innerHTML = `
+                    <div class="alert alert-danger">
+                        <i class="bi bi-exclamation-triangle"></i>
+                        Error loading services: ${error.message}
+                    </div>
+                `;
+            }
+        }
+        
+        // Start service
+        async function startService(name) {
+            if (!confirm(`Start service "${name}"?`)) return;
+            
+            try {
+                const response = await authenticatedFetch(`/api/admin/services/${name}/start`, {
+                    method: 'POST'
+                });
+                
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.detail || 'Failed to start service');
+                }
+                
+                alert(`Service "${name}" started successfully`);
+                await loadServices();
+            } catch (error) {
+                alert(`Error: ${error.message}`);
+            }
+        }
+        
+        // Stop service
+        async function stopService(name) {
+            if (!confirm(`Stop service "${name}"?`)) return;
+            
+            try {
+                const response = await authenticatedFetch(`/api/admin/services/${name}/stop`, {
+                    method: 'POST'
+                });
+                
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.detail || 'Failed to stop service');
+                }
+                
+                alert(`Service "${name}" stopped successfully`);
+                await loadServices();
+            } catch (error) {
+                alert(`Error: ${error.message}`);
+            }
+        }
+        
+        // Restart service
+        async function restartService(name) {
+            if (!confirm(`Restart service "${name}"?`)) return;
+            
+            try {
+                const response = await authenticatedFetch(`/api/admin/services/${name}/restart`, {
+                    method: 'POST'
+                });
+                
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.detail || 'Failed to restart service');
+                }
+                
+                alert(`Service "${name}" restarted successfully`);
+                await loadServices();
+            } catch (error) {
+                alert(`Error: ${error.message}`);
+            }
+        }
+        
+        // View logs
+        function viewLogs(name) {
+            document.getElementById('logs-service-select').value = name;
+            loadLogs();
+        }
+        
+        // Load logs
+        async function loadLogs() {
+            const serviceName = document.getElementById('logs-service-select').value;
+            const logsContainer = document.getElementById('logs-container');
+            
+            if (!serviceName) {
+                alert('Please select a service');
+                return;
+            }
+            
+            logsContainer.innerHTML = '<div class="text-center"><div class="spinner-border spinner-border-sm" role="status"></div> Loading logs...</div>';
+            
+            try {
+                const response = await authenticatedFetch(`/api/admin/services/${serviceName}/logs?lines=100`);
+                
+                if (!response.ok) {
+                    throw new Error('Failed to load logs');
+                }
+                
+                const data = await response.json();
+                logsContainer.textContent = data.logs || 'No logs available';
+                
+                // Auto-scroll to bottom
+                logsContainer.scrollTop = logsContainer.scrollHeight;
+                
+            } catch (error) {
+                logsContainer.innerHTML = `<span class="text-danger">Error: ${error.message}</span>`;
+            }
+        }
+        
+        // Clear logs
+        function clearLogs() {
+            document.getElementById('logs-container').innerHTML = '<em>Select a service and click "Load Logs" to view logs...</em>';
+        }
+        
+        // Load services on page load
+        loadServices();
+        
+        // Auto-refresh every 30 seconds
+        setInterval(loadServices, 30000);
+    </script>
+</body>
+</html>

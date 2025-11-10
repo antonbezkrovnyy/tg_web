@@ -14,3 +14,6 @@ API_VERSION = "1.0.0"
 # Pagination
 DEFAULT_PAGE_SIZE = 20
 MAX_PAGE_SIZE = 100
+
+# Periodic re-import interval (seconds). Default: 900 (15 minutes)
+REIMPORT_INTERVAL_SECONDS = int(os.getenv("REIMPORT_INTERVAL_SECONDS", "900"))

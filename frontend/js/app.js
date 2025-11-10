@@ -47,7 +47,8 @@ class App {
         });
 
         // Show stats button
-        document.getElementById('showStats').addEventListener('click', async () => {
+        const statsBtn = document.getElementById('statsBtn');
+        if (statsBtn) statsBtn.addEventListener('click', async () => {
             await this.showStats();
         });
 
@@ -97,17 +98,17 @@ class App {
             filters.priority = priorities;
         }
 
-        // Complexity range
-        const complexityMin = document.getElementById('complexityMin').value;
-        const complexityMax = document.getElementById('complexityMax').value;
-        if (complexityMin) filters.complexity_min = parseInt(complexityMin);
-        if (complexityMax) filters.complexity_max = parseInt(complexityMax);
+    // Complexity range
+    const complexityMin = document.getElementById('complexityMin').value;
+    const complexityMax = document.getElementById('complexityMax').value;
+    if (complexityMin) filters.complexityMin = parseInt(complexityMin);
+    if (complexityMax) filters.complexityMax = parseInt(complexityMax);
 
         // Value range
         const valueMin = document.getElementById('valueMin').value;
         const valueMax = document.getElementById('valueMax').value;
-        if (valueMin) filters.value_min = parseFloat(valueMin);
-        if (valueMax) filters.value_max = parseFloat(valueMax);
+    if (valueMin) filters.valueMin = parseFloat(valueMin);
+    if (valueMax) filters.valueMax = parseFloat(valueMax);
 
         // Chat filter
         const chat = document.getElementById('chatFilter').value;
@@ -116,14 +117,20 @@ class App {
         // Date range
         const dateFrom = document.getElementById('dateFrom').value;
         const dateTo = document.getElementById('dateTo').value;
-        if (dateFrom) filters.date_from = dateFrom;
-        if (dateTo) filters.date_to = dateTo;
+    if (dateFrom) filters.dateFrom = dateFrom;
+    if (dateTo) filters.dateTo = dateTo;
 
         // Sort
         const sortBy = document.getElementById('sortBy').value;
         const sortOrder = document.getElementById('sortOrder').value;
-        if (sortBy) filters.sort_by = sortBy;
-        if (sortOrder) filters.sort_order = sortOrder;
+    if (sortBy) filters.sortBy = sortBy;
+    if (sortOrder) filters.sortOrder = sortOrder;
+
+        // Text search (optional input with id searchQuery if exists)
+        const searchInput = document.getElementById('searchQuery');
+        if (searchInput && searchInput.value.trim()) {
+            filters.q = searchInput.value.trim();
+        }
 
         return filters;
     }
@@ -180,7 +187,8 @@ class App {
             const response = await API.getDiscussions(filters, page, this.perPage);
             
             UI.renderDiscussions(response.discussions);
-            UI.renderPagination(response.current_page, response.total_pages);
+            const totalPages = Math.max(1, Math.ceil((response.total || 0) / (response.per_page || this.perPage)));
+            UI.renderPagination(response.page || page, totalPages);
 
             // Update results count
             const resultsCount = document.getElementById('resultsCount');

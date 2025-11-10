@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   web_dashboard:
     build: .
@@ -9,6 +7,24 @@ services:
     volumes:
       # Mount analyzer output as read-only shared volume
       - ../tg_analyzer/output:/data:ro
+      # Mount Docker socket for admin panel (container management)
+      - /var/run/docker.sock:/var/run/docker.sock:ro
     environment:
       - DATA_PATH=/data
+      # MongoDB connection (MongoDB is in infrastructure stack)
+      - MONGODB_URL=mongodb://admin:change-me-in-production@mongodb:27017/?authSource=admin
+      - MONGODB_DB=tg_web
+      # Periodic re-import interval (seconds)
+      - REIMPORT_INTERVAL_SECONDS=900
+      # JWT settings
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-dev-secret-key-change-in-production}
+      - JWT_ACCESS_TOKEN_EXPIRE_MINUTES=60
+      - JWT_REFRESH_TOKEN_EXPIRE_DAYS=30
     restart: unless-stopped
+    networks:
+      - tg-infrastructure
+
+networks:
+  tg-infrastructure:
+    external: true
+    name: tg-infrastructure

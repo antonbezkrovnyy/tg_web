@@ -30,7 +30,10 @@ class API {
         if (filters.valueMin) params.append('value_min', filters.valueMin);
         if (filters.valueMax) params.append('value_max', filters.valueMax);
 
-        // Sorting
+    // Text search
+    if (filters.q) params.append('q', filters.q);
+
+    // Sorting
         if (filters.sortBy) params.append('sort_by', filters.sortBy);
         if (filters.sortOrder) params.append('sort_order', filters.sortOrder);
 

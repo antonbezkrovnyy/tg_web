@@ -2,3 +2,14 @@ fastapi==0.104.1
 uvicorn[standard]==0.24.0
 pydantic==2.5.0
 python-multipart==0.0.6
+
+# Authentication
+PyJWT==2.8.0
+passlib[argon2]==1.7.4
+
+# MongoDB
+motor==3.3.2
+pymongo==4.6.0
+
+# Docker SDK for admin panel
+docker==7.0.0

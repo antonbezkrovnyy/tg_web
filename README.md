@@ -1,220 +1,157 @@
-# TG Web - Telegram Chat Discussions Web Application
+# TG Web – Просмотр и поиск обсуждений Telegram
 
-> Веб-приложение для публикации, поиска и подписки на дискуссии из Telegram чатов
+> Минимальное веб-приложение (FastAPI + статический frontend) для публикации и полнотекстового поиска проанализированных дискуссий из Telegram чатов.
 
-## 🎯 Описание
+## 🎯 Текущее состояние (MVP slice)
 
-**TG Web** — это полноценное веб-приложение для просмотра, поиска и подписки на проанализированные дискуссии из Telegram чатов. Часть экосистемы:
+Экосистема:
+| Компонент | Роль |
+|-----------|------|
+| python-tg | Сбор сырых сообщений из Telegram (fetcher) |
+| tg_analyzer | Анализ и генерация JSON файлов дискуссий (LLM + постобработка) |
+| tg_web | Чтение JSON → импорт в MongoDB → REST API + простая HTML страница |
 
-- **python-tg** (Fetcher): Собирает сообщения из Telegram
-- **tg_analyzer** (Analyzer): Анализирует и извлекает дискуссии с помощью GigaChat
-- **tg_web** (Web App): Публикует результаты для пользователей
+Мы сейчас реализовали только чтение и отображение: импорт результатов анализатора, фильтрация, пагинация, полнотекстовый поиск (Mongo text index). Без аутентификации, платежей и сложного UI.
 
-## ✨ Основные возможности
+## 🔍 Основные функции (реализовано)
+* Авто‑импорт дискуссий при старте контейнера (сканирует `/data/<chat>/<date>.json`).
+* Ручной ре‑импорт: `POST /api/import` (идемпотентный upsert по стабильному `_id`).
+* Стабильный идентификатор: `chat|date|ordinal_index`.
+* Список дискуссий с фильтрами и пагинацией.
+* Детальный просмотр (включая `expert_comment`, ссылки сообщений, keywords).
+* Полнотекстовый поиск (`q`) по `topic`, `summary`, `keywords` (Mongo text index).
+* Статистика агрегирования: количество, распределение по приоритету/сложности, диапазон дат.
+* Периодический фоновой ре‑импорт (по умолчанию каждые 15 минут) — настройка `REIMPORT_INTERVAL_SECONDS`.
 
-### MVP
-- 📊 **Публикация дискуссий**: Красивое отображение проанализированных обсуждений
-- 🔍 **Поиск**: Full-text search по темам, ключевым словам, контенту
-- 🏷️ **Фильтрация**: По приоритету, сложности, дате, ключевым словам
-- 📧 **Подписки**: Email digest и RSS feeds для новых дискуссий
-- 💳 **Монетизация**: Freemium модель с платными подписками
+## 🛠 Технологии (текущие)
+| Слой | Используется |
+|------|--------------|
+| Backend | FastAPI (Python 3.11+) |
+| БД | MongoDB (коллекция `discussions`) |
+| Поиск | Mongo text index (ru) по `topic`, `summary`, `keywords` |
+| Frontend | Статические HTML/JS (без React) |
+| Контейнеры | Docker Compose (внешняя сеть `tg-infrastructure`) |
 
-### Future Features
-- 📈 Analytics & Trends
-- 💬 Social features (комментарии, лайки)
-- 🌍 Multi-language support
-- 🔌 API для разработчиков
-
-## 🏗️ Архитектура
-
+## 🧱 Структура данных результатов анализатора
+Директория (монтируется как read-only volume в контейнер: `/data`):
 ```
-┌─────────────┐      ┌──────────────┐      ┌─────────────┐
-│  python-tg  │─────▶│ tg_analyzer  │─────▶│   tg_web    │
-│  (Fetcher)  │      │  (Analyzer)  │      │  (Web App)  │
-└─────────────┘      └──────────────┘      └─────────────┘
-                                                   │
-                                                   ▼
-                                            ┌──────────────┐
-                                            │  PostgreSQL  │
-                                            │  discussions │
-                                            │     users    │
-                                            └──────────────┘
+output/
+    ru_python/
+        2025-11-01.json
+        2025-11-02.json
+    another_chat/
+        2025-11-01.json
 ```
-
-## 🛠️ Tech Stack
-
-### Backend
-- **Framework**: FastAPI (Python 3.11+)
-- **Database**: PostgreSQL 15
-- **ORM**: SQLAlchemy 2.0 (async)
-- **Auth**: JWT tokens
-- **Email**: SendGrid
-- **Payments**: YooKassa
-
-### Frontend
-- **Framework**: React 18 + TypeScript
-- **UI**: TailwindCSS + shadcn/ui
-- **State**: Zustand
-- **HTTP**: TanStack Query
-- **Build**: Vite
-
-### Infrastructure
-- **Containerization**: Docker + Docker Compose
-- **Proxy**: Nginx
-- **Observability**: Loki + Prometheus + Grafana
-- **CI/CD**: GitHub Actions
-
-## 📂 Структура проекта
-
-```
-tg_web/
-├── backend/           # FastAPI application
-│   ├── src/
-│   │   ├── api/       # API endpoints
-│   │   ├── core/      # Config, security, database
-│   │   ├── models/    # SQLAlchemy models
-│   │   ├── services/  # Business logic
-│   │   └── repositories/
-│   ├── tests/
-│   └── requirements.txt
-├── frontend/          # React application
-│   ├── src/
-│   │   ├── components/
-│   │   ├── pages/
-│   │   ├── hooks/
-│   │   └── api/
-│   └── package.json
-├── docker-compose.yml
-└── docs/
-    └── tech_task/
-        └── TZ-web-application.md
+Формат файла:
+```jsonc
+{
+    "discussions": [
+        {
+            "topic": "...",
+            "summary": "...",
+            "participants": ["nick1", "nick2"],
+            "participant_count": 2,
+            "message_count": 14,
+            "priority": "medium",        // low|medium|high
+            "complexity": 3,              // 1..5
+            "sentiment": "neutral",      // neutral|positive|negative
+            "practical_value": 5,         // 1..10
+            "keywords": ["python", "asyncio"],
+            "expert_comment": {
+                "problem_analysis": "...",
+                "common_mistakes": [],
+                "best_practices": [],
+                "actionable_insights": [],
+                "learning_resources": []
+            },
+            "message_links": ["https://t.me/..."],
+            "batch_id": "optional"
+        }
+    ]
+}
 ```
 
-## 🚀 Quick Start
+После импорта документ в Mongo содержит те же поля + служебные:
+`_id`, `chat`, `date`, `ordinal_index`, `imported_at`, `source_file`.
 
-### Prerequisites
-- Docker & Docker Compose
-- Node.js 18+ (для локальной разработки frontend)
-- Python 3.11+ (для локальной разработки backend)
+## 🚚 Импорт
+1. При старте: скан всех файлов → `replace_one(upsert=True)` по `_id`.
+2. Ручной повтор: `POST /api/import` возвращает статистику `{inserted, updated, skipped, errors, files_processed}`.
+3. Идемпотентность: повтор без изменения файлов влечёт `skipped` или `updated=0`.
+4. Фоновый цикл: периодический вызов импорта без блокировки ручных запросов (сериализация через asyncio.Lock).
 
-### Development Setup
+## 🔌 REST API
 
-1. **Clone repository**
+| Method | Endpoint | Описание |
+|--------|----------|----------|
+| GET | `/health` | Простой health-check |
+| GET | `/api/discussions` | Список с фильтрами, поиском и пагинацией |
+| GET | `/api/discussions/{id}` | Детали одной дискуссии |
+| GET | `/api/stats` | Агрегированные метрики |
+| GET | `/api/chats` | Список доступных чатов |
+| GET | `/api/dates?chat=...` | Список дат (опционально по чату) |
+| POST | `/api/import` | Ручной ре‑импорт JSON файлов |
+
+### Параметры `/api/discussions`
+| Параметр | Тип | Описание |
+|----------|-----|----------|
+| `chat` | str | Фильтр по чату |
+| `date_from`,`date_to` | str (YYYY-MM-DD) | Диапазон дат |
+| `priority` | list[str] | Множественный фильтр приоритетов |
+| `complexity_min`,`complexity_max` | int | Диапазон сложности |
+| `value_min`,`value_max` | int | Диапазон практической ценности |
+| `sentiment` | list[str] | Фильтр по тональности |
+| `q` | str | Полнотекстовый поиск |
+| `sort_by` | str | date|participants|messages|value|complexity |
+| `sort_order` | str | asc|desc (по умолчанию desc) |
+| `page` | int | Номер страницы (>=1) |
+| `per_page` | int | Размер страницы (1..100) |
+
+### Примеры (PowerShell)
+```powershell
+Invoke-RestMethod -Uri "http://localhost:8080/health"
+Invoke-RestMethod -Uri "http://localhost:8080/api/discussions?page=1&per_page=5"
+Invoke-RestMethod -Uri "http://localhost:8080/api/discussions?q=python&priority=high"
+Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/import"
+```
+
+### Примеры (curl)
 ```bash
-git clone https://github.com/antonbezkrovnyy/tg_web.git
-cd tg_web
+curl http://localhost:8080/health
+curl "http://localhost:8080/api/discussions?page=2&per_page=10&chat=ru_python"
+curl "http://localhost:8080/api/discussions?q=asyncio&priority=high&priority=medium"
+curl -X POST http://localhost:8080/api/import
 ```
 
-2. **Setup environment**
-```bash
-cp .env.example .env
-# Отредактируйте .env с вашими credentials
+## � Запуск через Docker
+```powershell
+Set-Location 'c:\Users\Мой компьютер\Desktop\tg_web'
+docker compose up -d --build
 ```
+После старта в логах появится строка вида: `✓ Auto-import discussions: {inserted:..., updated:...}`.
+А затем периодические сообщения `⟳ Periodic re-import (900s): {...}`.
 
-3. **Start services**
-```bash
-docker-compose up --build
-```
+## � Планируемая расширенная архитектура (позже)
+Отдельные модули аутентификации (JWT), подписки (email/RSS), платежи, React SPA, PostgreSQL / доп. хранилища, аналитика, социальные функции. См. прежний roadmap – сохранён как ориентир.
 
-4. **Access application**
-- Frontend: http://localhost:3000
-- Backend API: http://localhost:8000
-- API Docs: http://localhost:8000/docs
-
-### Local Development (без Docker)
-
-**Backend:**
-```bash
-cd backend
-python -m venv .venv
-.venv\Scripts\activate  # Windows
-pip install -r requirements.txt
-pip install -r requirements-dev.txt
-
-# Run database migrations
-alembic upgrade head
-
-# Start dev server
-uvicorn src.main:app --reload --port 8000
-```
-
-**Frontend:**
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-## 📊 Subscription Tiers
-
-| Feature | Free | Pro (500₽/мес) | Business (2000₽/мес) |
-|---------|------|----------------|----------------------|
-| История дискуссий | 7 дней | 1 год | Безлимитно |
-| Приоритеты | Только high | Все | Все |
-| Количество чатов | 1 | 5 | Безлимитно |
-| Email digest | ❌ | ✅ | ✅ |
-| API доступ | ❌ | ❌ | ✅ |
-| Webhooks | ❌ | ❌ | ✅ |
-
-## 🧪 Testing
-
-```bash
-# Backend tests
-cd backend
-pytest --cov=src tests/
-
-# Frontend tests
-cd frontend
-npm run test
-npm run test:coverage
-```
-
-## 📈 Roadmap
-
-### Q1 2026
-- [ ] MVP release
-- [ ] Beta testing (50 users)
-- [ ] Public launch
-- [ ] 500+ MAU
-
-### Q2 2026
-- [ ] Analytics dashboard
-- [ ] Trend analysis
-- [ ] Multi-chat comparison
-- [ ] 2,000+ MAU, 50+ paid subscribers
-
-### Q3 2026
-- [ ] Social features (comments, likes)
-- [ ] Expert badges
-- [ ] Job board integration
-
-### Q4 2026
-- [ ] Multi-language support
-- [ ] Discord/Slack integration
-- [ ] API marketplace
-
-## 📝 Documentation
-
-- [Техническое задание](docs/tech_task/TZ-web-application.md)
-- [API Documentation](http://localhost:8000/docs) (после запуска)
-- [Frontend Components](frontend/src/components/README.md) (coming soon)
+## 📝 Документация
+* Техническое задание: `docs/tech_task/` (актуальный TZ по импорту и чтению).
+* OpenAPI: `http://localhost:8080/docs` после запуска.
 
 ## 🤝 Contributing
-
-Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
+PR приветствуются — соблюдайте соглашения по стилю, типы, docstrings, не добавляйте секреты.
 
 ## 📄 License
-
-MIT License - see [LICENSE](LICENSE) file for details.
+MIT License — см. `LICENSE`.
 
 ## 🔗 Related Projects
-
-- [python-tg](https://github.com/antonbezkrovnyy/python-tg) - Telegram message fetcher
-- [tg_analyzer](https://github.com/antonbezkrovnyy/tg_analyzer) - GigaChat discussion analyzer
-- [observability-stack](https://github.com/antonbezkrovnyy/observability-stack) - Monitoring infrastructure
+* [python-tg](https://github.com/antonbezkrovnyy/python-tg)
+* [tg_analyzer](https://github.com/antonbezkrovnyy/tg_analyzer)
+* [observability-stack](https://github.com/antonbezkrovnyy/observability-stack)
 
 ## 📧 Contact
+Anton Bezkrovnyy — [@antonbezkrovnyy](https://github.com/antonbezkrovnyy)
 
-Anton Bezkrovnyy - [@antonbezkrovnyy](https://github.com/antonbezkrovnyy)
-
-Project Link: [https://github.com/antonbezkrovnyy/tg_web](https://github.com/antonbezkrovnyy/tg_web)
+---
+> Примечание: Тесты будут добавлены позже (по запросу). Сейчас фокус на быстром просмотре импортированных данных.
+> Периодический ре‑импорт можно отключить, установив переменную окружения `REIMPORT_INTERVAL_SECONDS=0` (не рекомендуется для публичного MVP).
